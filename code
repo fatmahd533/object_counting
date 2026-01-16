@@ -1,0 +1,36 @@
+TARGET_CLASSES = ['person', 'car', 'apple']  #  Choisis ce que tu veux compter
+
+def generate_frames():
+    global latest_frame
+    while True:
+        if latest_frame is not None:
+            with lock:
+                frame = latest_frame.copy()
+
+            # Détection
+            results = model(frame)
+            result = results[0]
+            annotated = result.plot()
+
+            # Comptage par classe
+            class_counts = {cls: 0 for cls in TARGET_CLASSES}
+            for c in result.boxes.cls.cpu().numpy():
+                class_name = model.names[int(c)]
+                if class_name in TARGET_CLASSES:
+                    class_counts[class_name] += 1
+
+            # Dessiner sur l’image
+            y = 30
+            for name, count in class_counts.items():
+                cv2.putText(annotated, f"{name}: {count}", (10, y),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
+                y += 30
+
+            # Encodage WebP
+            _, buffer = cv2.imencode('.webp', annotated, [cv2.IMWRITE_WEBP_QUALITY, 80])
+            frame_bytes = buffer.tobytes()
+
+            yield (b'--frame\r\n'
+                   b'Content-Type: image/webp\r\n\r\n' + frame_bytes + b'\r\n')
+
+        time.sleep(0.1)
